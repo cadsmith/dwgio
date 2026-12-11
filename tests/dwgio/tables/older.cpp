@@ -61,20 +61,21 @@ TEST_CASE("tables/older: every typed object of the R14 fixtures writes back thro
               Fields::Input in{.In = &dataIn, .Handles = &handlesIn, .With = with};
               KindT back{};
               Objects::BaseOfKind(back) = Objects::BaseOfKind(kind); // As the reader sets it, before the layout.
-              if constexpr (requires { back.Table; })
+              // MSVC 19.44 takes a requires that names the local back as false, so each has a parameter of its own.
+              if constexpr (requires(KindT &one) { one.Table; })
               {
                 back.Table = kind.Table;
               }
-              if constexpr (requires { Objects::Shape<KindT>::Open(back, std::uint16_t{}); })
+              if constexpr (requires(KindT &one) { Objects::Shape<KindT>::Open(one, std::uint16_t{}); })
               {
                 Objects::Shape<KindT>::Open(back, Objects::CodeOf(kind, with));
               }
-              if constexpr (requires { Objects::Shape<KindT>::Open(back, std::string_view{}); })
+              if constexpr (requires(KindT &one) { Objects::Shape<KindT>::Open(one, std::string_view{}); })
               {
                 Objects::Shape<KindT>::Open(back, Objects::NameOf(kind));
               }
               REQUIRE(Fields::Read(Objects::Shape<KindT>::Layout(), back, in));
-              if constexpr (requires { back.Common; })
+              if constexpr (requires(KindT &one) { one.Common; })
               {
                 back.Common = kind.Common;
               }
