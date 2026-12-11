@@ -278,11 +278,12 @@ struct Opened
       using KindT = decltype(tag)::type;
       KindT kind{};
       BaseOfKind(kind) = Head.Base; // Before the layout, which may ask the extended data what it holds.
-      if constexpr (requires { Shape<KindT>::Open(kind, Head.Type); })
+      // MSVC 19.44 takes a requires that names the local kind as false, so each has a parameter of its own.
+      if constexpr (requires(KindT &one) { Shape<KindT>::Open(one, Head.Type); })
       {
         Shape<KindT>::Open(kind, Head.Type);
       }
-      if constexpr (requires { Shape<KindT>::Open(kind, Head.Class.View()); })
+      if constexpr (requires(KindT &one) { Shape<KindT>::Open(one, Head.Class.View()); })
       {
         Shape<KindT>::Open(kind, Head.Class.View());
       }
@@ -293,14 +294,14 @@ struct Opened
                             .DataEnd = DataEnd,
                             .StringsEnd = StringsEnd};
       static_cast<void>(Fields::Read(Shape<KindT>::Layout(), kind, reading));
-      if constexpr (requires { Shape<KindT>::IsReadable(kind); })
+      if constexpr (requires(KindT &one) { Shape<KindT>::IsReadable(one); })
       {
         if (!Shape<KindT>::IsReadable(kind)) // What the kind's layout cannot read stays the object's bytes.
         {
           return;
         }
       }
-      if constexpr (requires { kind.Common; })
+      if constexpr (requires(KindT &one) { one.Common; })
       {
         CommonOfKind(kind) = Head.Common;
       }
