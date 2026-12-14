@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, relative, resolve, sep } from 'node:path'
 import { fromHighlighter } from '@shikijs/markdown-it/core'
 import MarkdownIt from 'markdown-it'
 import alerts from 'markdown-it-github-alerts'
@@ -12,19 +14,67 @@ md.use(fromHighlighter(highlighter, { themes, defaultColor: false, transformers:
 md.renderer.rules.table_open = () => '<div class="table-scroll"><table>\n'
 md.renderer.rules.table_close = () => '</table></div>\n'
 
-// A page links another as /tutorials/styles/, below wherever the site is served.
+// A page links another as /tutorials/styles/, below wherever the site is served, or as a relative
+// Markdown file, as GitHub reads it; either becomes the page's address on the site.
 let base = '/'
-md.renderer.rules.link_open = (tokens, index, options, _env, self) => {
-  const href = tokens[index].attrGet('href')
-  if (typeof href === 'string' && href.startsWith('/') && !href.startsWith('//')) tokens[index].attrSet('href', base + href.slice(1))
-  return self.renderToken(tokens, index, options)
-}
+const docs = resolve(import.meta.dirname, '../../docs')
+const heading = /^## (.+?)(?:\s+\{#([\w-]+)\})?\s*$/
+const folders = /^(guide|tutorials|entities|concepts)$/
 
 const slug = (title: string) =>
   title
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
+
+// GitHub keeps {#id} in the heading text when it makes the anchor, so its slug for a section
+// differs from the id in the braces; a relative Markdown link may name either.
+const github = (title: string) =>
+  title
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s_-]/gu, '')
+    .replace(/\s+/g, '-')
+
+const follow = (file: string, href: string): string | undefined => {
+  if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('/') || href.startsWith('#')) return
+  const cut = href.indexOf('#')
+  const target = cut === -1 ? href : href.slice(0, cut)
+  if (!target.endsWith('.md')) return
+  const source = resolve(dirname(file), decodeURIComponent(target))
+  const [folder, name, ...rest] = relative(docs, source).split(sep)
+  if (rest.length > 0 || !folders.test(folder) || !name?.endsWith('.md') || !existsSync(source)) return
+  let fragment = cut === -1 ? '' : href.slice(cut)
+  if (fragment) {
+    const wanted = decodeURIComponent(fragment.slice(1))
+    for (const line of readFileSync(source, 'utf8').split('\n')) {
+      const named = heading.exec(line)
+      if (!named) continue
+      const [, title, id] = named
+      const own = id ?? slug(title)
+      if (wanted === own || wanted === slug(title) || wanted === github(id ? `${title} {#${id}}` : title)) {
+        fragment = `#${own}`
+        break
+      }
+    }
+  }
+  return `${base}${folder}/${name.slice(0, -3)}/${fragment}`
+}
+
+md.renderer.rules.link_open = (tokens, index, options, env, self) => {
+  const href = tokens[index].attrGet('href')
+  if (typeof href === 'string') {
+    if (href.startsWith('/') && !href.startsWith('//')) tokens[index].attrSet('href', base + href.slice(1))
+    else {
+      const file = (env as { file?: unknown } | undefined)?.file
+      if (typeof file === 'string') {
+        const followed = follow(file, href)
+        if (followed) tokens[index].attrSet('href', followed)
+      }
+    }
+  }
+  return self.renderToken(tokens, index, options)
+}
 
 const escape = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
@@ -50,13 +100,13 @@ const group = (body: string): string => {
   return `<div class="code-group" id="${id}"><div class="code-tabs" role="tablist">${tabs}</div>${blocks}</div>`
 }
 
-const render = (source: string): string => {
+const render = (source: string, file?: string): string => {
   const held: string[] = []
   const marked = source.replace(/^::: code-group\n([^]*?)\n:::\s*$/gm, (_, body: string) => {
     held.push(group(body))
     return `<!--group ${held.length - 1}-->`
   })
-  return md.render(marked).replace(/<!--group (\d+)-->/g, (_, index: string) => held[Number(index)])
+  return md.render(marked, { file }).replace(/<!--group (\d+)-->/g, (_, index: string) => held[Number(index)])
 }
 
 // A part's prose as plain words for the search: no code, markup or link targets.
@@ -79,14 +129,14 @@ const sectioned = (source: string) => {
   return parts
 }
 
-export const page = (source: string) => {
+export const page = (source: string, file?: string) => {
   const lines = source.split('\n')
   const title = lines.find((line) => line.startsWith('# '))?.slice(2).trim() ?? ''
   const parts: Part[] = []
   const lead: string[] = []
   let current: { id: string; title: string; lines: string[] } | undefined
   const close = () => {
-    if (current) parts.push({ id: current.id, title: current.title, html: render(current.lines.join('\n')) })
+    if (current) parts.push({ id: current.id, title: current.title, html: render(current.lines.join('\n'), file) })
   }
   for (const line of lines) {
     if (line.startsWith('# ')) continue
@@ -100,7 +150,7 @@ export const page = (source: string) => {
     else lead.push(line)
   }
   close()
-  return { title, lead: render(lead.join('\n')), parts }
+  return { title, lead: render(lead.join('\n'), file), parts }
 }
 
 export const markdown = (): Plugin => ({
@@ -114,7 +164,7 @@ export const markdown = (): Plugin => ({
     const [file, query] = id.split('?')
     if (!file.endsWith('.md')) return null
     if (query === 'search') return { code: `export default ${JSON.stringify(sectioned(source))}`, map: null }
-    const whole = page(source)
+    const whole = page(source, file)
     const kept = query === 'outline' ? { ...whole, parts: whole.parts.map(({ id: part, title }) => ({ id: part, title })) } : whole
     return { code: `export default ${JSON.stringify(kept)}`, map: null }
   },
