@@ -18,7 +18,6 @@ md.renderer.rules.table_close = () => '</table></div>\n'
 // Markdown file, as GitHub reads it; either becomes the page's address on the site.
 let base = '/'
 const docs = resolve(import.meta.dirname, '../../docs')
-const heading = /^## (.+?)(?:\s+\{#([\w-]+)\})?\s*$/
 const folders = /^(guide|tutorials|entities|concepts)$/
 
 const slug = (title: string) =>
@@ -26,6 +25,24 @@ const slug = (title: string) =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
+
+// A section heading's title and its {#id}, parsed by hand so a long line cannot make a regex backtrack.
+const section = (text: string): { title: string; id: string; given?: string } | undefined => {
+  let title = text.trimEnd()
+  let given: string | undefined
+  if (title.endsWith('}')) {
+    const brace = title.lastIndexOf('{#')
+    if (brace > 0) {
+      const before = title.slice(0, brace)
+      const id = title.slice(brace + 2, -1)
+      if (before.trimEnd() && /\s$/.test(before) && /^[\w-]+$/.test(id)) {
+        title = before.trimEnd()
+        given = id
+      }
+    }
+  }
+  return title ? { title, id: given ?? slug(title), given } : undefined
+}
 
 // GitHub keeps {#id} in the heading text when it makes the anchor, so its slug for a section
 // differs from the id in the braces; a relative Markdown link may name either.
@@ -48,12 +65,12 @@ const follow = (file: string, href: string): string | undefined => {
   if (fragment) {
     const wanted = decodeURIComponent(fragment.slice(1))
     for (const line of readFileSync(source, 'utf8').split('\n')) {
-      const named = heading.exec(line)
+      if (!line.startsWith('## ')) continue
+      const named = section(line.slice(3))
       if (!named) continue
-      const [, title, id] = named
-      const own = id ?? slug(title)
-      if (wanted === own || wanted === slug(title) || wanted === github(id ? `${title} {#${id}}` : title)) {
-        fragment = `#${own}`
+      const { title, id, given } = named
+      if (wanted === id || wanted === slug(title) || wanted === github(given ? `${title} {#${given}}` : title)) {
+        fragment = `#${id}`
         break
       }
     }
@@ -122,9 +139,9 @@ const words = (markdown: string) =>
 const sectioned = (source: string) => {
   const parts: { id: string; title: string; text: string }[] = []
   for (const block of source.split(/^## /m).slice(1)) {
-    const [heading, ...body] = block.split('\n')
-    const named = /^(.+?)(?:\s+\{#([\w-]+)\})?\s*$/.exec(heading)
-    if (named) parts.push({ id: named[2] ?? slug(named[1]), title: named[1], text: words(body.join('\n')) })
+    const [line, ...body] = block.split('\n')
+    const named = section(line)
+    if (named) parts.push({ id: named.id, title: named.title, text: words(body.join('\n')) })
   }
   return parts
 }
@@ -140,11 +157,13 @@ export const page = (source: string, file?: string) => {
   }
   for (const line of lines) {
     if (line.startsWith('# ')) continue
-    const heading = /^## (.+?)(?:\s+\{#([\w-]+)\})?\s*$/.exec(line)
-    if (heading) {
-      close()
-      current = { id: heading[2] ?? slug(heading[1]), title: heading[1], lines: [] }
-      continue
+    if (line.startsWith('## ')) {
+      const named = section(line.slice(3))
+      if (named) {
+        close()
+        current = { id: named.id, title: named.title, lines: [] }
+        continue
+      }
     }
     if (current) current.lines.push(line)
     else lead.push(line)
