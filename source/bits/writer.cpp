@@ -158,7 +158,17 @@ auto Writer::Bits(std::uint64_t value, int count) -> void
 
 auto Writer::RC(std::uint8_t value) -> void
 {
-  Bits(value, Byte);
+  const std::size_t offset = m_Position % Byte;
+  if (offset == 0)
+  {
+    m_Bytes.push_back(static_cast<std::byte>(value));
+  }
+  else
+  {
+    m_Bytes.back() |= static_cast<std::byte>(value >> offset);
+    m_Bytes.push_back(static_cast<std::byte>(value << (Byte - offset)));
+  }
+  m_Position += Byte;
 }
 
 auto Writer::RS(std::uint16_t value) -> void
@@ -203,6 +213,12 @@ auto Writer::Fill() -> void
 
 auto Writer::Raw(std::span<const std::byte> bytes) -> void
 {
+  if (m_Position % Byte == 0)
+  {
+    m_Bytes.insert(m_Bytes.end(), bytes.begin(), bytes.end());
+    m_Position += Byte * bytes.size();
+    return;
+  }
   for (const std::byte one : bytes)
   {
     RC(static_cast<std::uint8_t>(one));
