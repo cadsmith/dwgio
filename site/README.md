@@ -23,7 +23,9 @@ markdown-it compiles them when the site builds, and Shiki colors their
 code in Ayu Light and Ayu Dark. A fence takes a title as
 ` ```cpp title="plan.cpp" `, and fences between `::: code-group` and
 `:::` become tabs, each named in brackets: ` ```cmake [CMakeLists.txt] `.
-A page links another by its address, such as `[Styles](/tutorials/styles/)`.
+A page links another by its address, such as `[Styles](/tutorials/styles/)`, or
+by a relative Markdown file, such as `[Errors and issues](../guide/errors.md#failures-failure)`,
+which GitHub follows and the site rewrites to the same address.
 
 The fonts in `public/fonts/` are Inter 4.1 and JetBrains Mono 2.304 cut down
 to Latin-1, general punctuation, θ, π, ∅, − ∞ ≈ ≠ ≤ ≥, ⌘ and the replacement

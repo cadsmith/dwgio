@@ -24,7 +24,7 @@ A loaded drawing takes about 480 bytes per object, and a save to another release
 - It draws nothing: no rendering, no plotting, no preview made. The preview a file holds is kept unchanged, in `Drawing::Preview`.
 - It has no geometry kernel. An ACIS body is kept as SAT or SAB data and converted between the releases' forms, but dwgio computes no volume, area, mesh or intersection: see [ACIS bodies and surfaces](/entities/others/#acis).
 - It reads and writes DWG only. DXF is neither read nor written.
-- It reads R14 to R2018. A file of an earlier release, R13 included, or of a release after R2018 fails to load, as does a file encrypted with a password; [Errors and issues](/guide/errors/#failure) lists every cause of a failed load.
+- It reads R14 to R2018. A file of an earlier release, R13 included, or of a release after R2018 fails to load, as does a file encrypted with a password; [Errors and issues](../guide/errors.md#failures-failure) lists every cause of a failed load.
 - It types the table records, the entities and the named objects AutoCAD writes most. Every other object loads as an `Unknown`, its header read and its own data kept as bytes: FIELD, MPOLYGON, proxy entities, the dynamic block objects, the associative network, the solid histories, the view styles, an R2018 multiline attribute. See [the object model](/guide/objects/#unknown), [fields](/entities/text/#fields) and [MPOLYGON](/entities/hatches/#mpolygon).
 - OLE2FRAME is typed from the Open Design Specification for .dwg files alone: no sample drawing holds one, and the reading is untested against AutoCAD's files. See [OLE frames](/entities/others/#ole).
 - `MEASUREMENT`, imperial or metric, is not a header variable in a DWG file: it is a block of its own, kept as bytes in `Drawing::Kept`. [Units](/tutorials/coordinates/#units) reads it.
@@ -34,6 +34,6 @@ A loaded drawing takes about 480 bytes per object, and a save to another release
 
 ## Damaged files {#damaged}
 
-A load notes what it can recover from and carries on: a CRC mismatch, a wrong sentinel, a block past the end of the file, bytes no block claims, a missing object map, after which it walks the objects. It fails only where it cannot go on, for the causes [Errors and issues](/guide/errors/#failure) lists. Every size, count and page number read from a file is checked before anything is allocated for it, and the reader is fuzzed, as [Quality](/concepts/quality/#gates) describes.
+A load notes what it can recover from and carries on: a CRC mismatch, a wrong sentinel, a block past the end of the file, bytes no block claims, a missing object map, after which it walks the objects. It fails only where it cannot go on, for the causes [Errors and issues](../guide/errors.md#failures-failure) lists. Every size, count and page number read from a file is checked before anything is allocated for it, and the reader is fuzzed, as [Quality](/concepts/quality/#gates) describes.
 
-A drawing loaded with issues saves unchanged, damaged objects included. Run [`Audit::Check`](/tutorials/auditing/) before saving one: it finds what AutoCAD would complain about, which the reader does not look for. [Errors and issues](/guide/errors/) shows a damaged load and how to report what it says.
+A drawing loaded with issues saves unchanged, damaged objects included. Run [`Audit::Check`](/tutorials/auditing/) before saving one: it finds what AutoCAD would complain about, which the reader does not look for. [Errors and issues](../guide/errors.md) shows a damaged load and how to report what it says.
