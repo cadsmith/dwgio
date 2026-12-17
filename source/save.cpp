@@ -38,6 +38,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <ios>
 #include <ostream>
 #include <string>
 #include <utility>
@@ -148,13 +149,20 @@ auto Save(const Drawing &drawing, std::ostream &to, const SaveOptions &with)
       .and_then(
           [&to](Saved saved) -> std::expected<std::vector<Issue>, Failure>
           {
-            to.write(reinterpret_cast<const char *>(saved.Bytes.data()),
-                     static_cast<std::streamsize>(saved.Bytes.size()));
-            if (!to)
+            try
             {
-              return std::unexpected(Failure{.Code = FailureCode::Io, .What = "stream not writable"});
+              to.write(reinterpret_cast<const char *>(saved.Bytes.data()),
+                       static_cast<std::streamsize>(saved.Bytes.size()));
+              if (to)
+              {
+                return std::move(saved.Issues);
+              }
             }
-            return std::move(saved.Issues);
+            catch (const std::ios_base::failure &)
+            {
+              // A caller's exception mask can make a short write throw.
+            }
+            return std::unexpected(Failure{.Code = FailureCode::Io, .What = "stream not writable"});
           });
 }
 
