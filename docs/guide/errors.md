@@ -1,6 +1,6 @@
 # Errors and issues
 
-dwgio reports two things. A `Failure` means the call gave no result: a failed load returns no drawing, a failed save writes no file, and a refused edit leaves the drawing unchanged. An `Issue` comes with a result: the load or save went through, and the issue says what it repaired, kept or left out on the way.
+dwgio reports two things. A `Failure` means the call gave no result: a failed load returns no drawing, a failed save can leave a partial file, and a refused edit leaves the drawing unchanged. An `Issue` comes with a result: the load or save went through, and the issue says what it repaired, kept or left out on the way.
 
 ## Failures {#failure}
 
@@ -55,7 +55,7 @@ std::println("byte {}: {}", shortened.error().Offset.value_or(0), shortened.erro
 byte 20187: header section beyond the file
 ```
 
-A save fails only when it cannot write: a stream that fails, or a file that does not open.
+A save reports an I/O failure if the stream cannot take the bytes or the file cannot be opened, written or closed.
 
 ```cpp
 const auto failedSave = DwgIO::SaveFile(loaded->Drawing, "no/such/folder/plan.dwg");

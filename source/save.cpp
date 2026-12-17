@@ -38,7 +38,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
-#include <iterator>
+#include <ios>
 #include <ostream>
 #include <string>
 #include <utility>
@@ -149,13 +149,20 @@ auto Save(const Drawing &drawing, std::ostream &to, const SaveOptions &with)
       .and_then(
           [&to](Saved saved) -> std::expected<std::vector<Issue>, Failure>
           {
-            std::ranges::transform(saved.Bytes, std::ostreambuf_iterator<char>{to},
-                                   [](std::byte one) -> char { return static_cast<char>(one); });
-            if (!to)
+            try
             {
-              return std::unexpected(Failure{.Code = FailureCode::Io, .What = "stream not writable"});
+              to.write(reinterpret_cast<const char *>(saved.Bytes.data()),
+                       static_cast<std::streamsize>(saved.Bytes.size()));
+              if (to)
+              {
+                return std::move(saved.Issues);
+              }
             }
-            return std::move(saved.Issues);
+            catch (const std::ios_base::failure &)
+            {
+              // A caller's exception mask can make a short write throw.
+            }
+            return std::unexpected(Failure{.Code = FailureCode::Io, .What = "stream not writable"});
           });
 }
 
@@ -167,6 +174,12 @@ auto SaveFile(const Drawing &drawing, const std::filesystem::path &file, const S
   {
     return std::unexpected(Failure{.Code = FailureCode::Io, .What = std::format("cannot write {}", file.string())});
   }
-  return Save(drawing, stream, with);
+  auto saved = Save(drawing, stream, with);
+  stream.close();
+  if (saved && !stream)
+  {
+    return std::unexpected(Failure{.Code = FailureCode::Io, .What = std::format("cannot write {}", file.string())});
+  }
+  return saved;
 }
 } // namespace DwgIO
