@@ -83,6 +83,19 @@ TEST_CASE("save/stream: a short write reports an io failure")
   CHECK(saved.error().Code == FailureCode::Io);
 }
 
+TEST_CASE("save/stream: a short write with stream exceptions reports an io failure")
+{
+  const Drawing drawing = Create(Version::R14);
+  ShortBuffer buffer;
+  std::ostream stream{&buffer};
+  stream.exceptions(std::ios::badbit);
+  const auto saved = Save(drawing, stream);
+  REQUIRE_FALSE(saved);
+  CHECK(saved.error().Code == FailureCode::Io);
+  CHECK(stream.bad());
+  CHECK(stream.exceptions() == std::ios::badbit);
+}
+
 #if defined(__linux__)
 TEST_CASE("save/stream: a file that cannot accept bytes reports an io failure")
 {
