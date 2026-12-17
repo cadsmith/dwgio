@@ -6,6 +6,7 @@
 
 #include "support/fixtures.hpp"
 
+#include "dwgio/create.hpp"
 #include "dwgio/drawing.hpp"
 #include "dwgio/failure.hpp"
 #include "dwgio/header.hpp"
@@ -17,14 +18,28 @@
 
 #include <doctest/doctest.h>
 
+#include <array>
 #include <expected>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <streambuf>
 #include <string>
 
 namespace DwgIO
 {
+namespace
+{
+class ShortBuffer : public std::streambuf
+{
+public:
+  ShortBuffer() { setp(m_Bytes.data(), m_Bytes.data() + m_Bytes.size()); }
+
+private:
+  std::array<char, 8> m_Bytes{};
+};
+} // namespace
+
 TEST_CASE("save/stream: a drawing saves to a stream and to a file")
 {
   const Drawing drawing = LoadDrawing("foundation-r2000.dwg");
@@ -57,6 +72,30 @@ TEST_CASE("save/stream: a stream that takes the bytes succeeds and one that fail
   broken.setstate(std::ios::badbit);
   CHECK(Save(newer, broken).error().What == "stream not writable");
 }
+
+TEST_CASE("save/stream: a short write reports an io failure")
+{
+  const Drawing drawing = Create(Version::R14);
+  ShortBuffer buffer;
+  std::ostream stream{&buffer};
+  const auto saved = Save(drawing, stream);
+  REQUIRE_FALSE(saved);
+  CHECK(saved.error().Code == FailureCode::Io);
+}
+
+#if defined(__linux__)
+TEST_CASE("save/stream: a file that cannot accept bytes reports an io failure")
+{
+  const std::filesystem::path full{"/dev/full"};
+  if (!std::filesystem::is_character_file(full))
+  {
+    return;
+  }
+  const auto saved = SaveFile(Create(Version::R14), full);
+  REQUIRE_FALSE(saved);
+  CHECK(saved.error().Code == FailureCode::Io);
+}
+#endif
 
 TEST_CASE("save/stream: a text longer than a bitshort can count is cut and noted")
 {
